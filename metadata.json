@@ -1,0 +1,6 @@
+{
+  "name": "Multilingual AI Coach",
+  "description": "Персональный ИИ-тренер для разговорной практики английского и румынского языков с отдельными профилями обучения, уровнями A0–C2 и подготовкой к Gemini Live.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

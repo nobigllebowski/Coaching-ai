@@ -1,0 +1,730 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Hardened Global Helpers
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLangCode(code) {
+      return code is string && code.size() >= 2 && code.size() <= 10 && code.matches('^[a-z]{2}(-[A-Z]{2})?$');
+    }
+
+    function isValidLevel(lvl) {
+      return lvl in ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    }
+
+    function isValidUiLang(lang) {
+      return lang in ['ru', 'en', 'ro'];
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedInt(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function hasUserProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function hasLanguageProfile(userId, languageCode) {
+      let lp = get(/databases/$(database)/documents/users/$(userId)/languageProfiles/$(languageCode));
+      return lp != null
+        && lp.data.userId == request.auth.uid
+        && lp.data.languageCode == languageCode;
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (called on BOTH create and update)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'interfaceLanguage',
+          'defaultExplanationLanguage',
+          'activeLanguageCode',
+          'themePreference',
+          'storeAudioRecordings',
+          'saveTranscripts',
+          'adaptiveCorrectionLevel',
+          'dailyReminderEnabled',
+          'dailyReminderTime',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'interfaceLanguage',
+          'defaultExplanationLanguage',
+          'activeLanguageCode',
+          'themePreference',
+          'storeAudioRecordings',
+          'saveTranscripts',
+          'adaptiveCorrectionLevel',
+          'dailyReminderEnabled',
+          'dailyReminderTime',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.displayName, 1, 100)
+        && isValidUiLang(data.interfaceLanguage)
+        && isValidUiLang(data.defaultExplanationLanguage)
+        && isValidLangCode(data.activeLanguageCode)
+        && data.themePreference in ['light', 'dark', 'system']
+        && data.storeAudioRecordings is bool
+        && data.saveTranscripts is bool
+        && data.adaptiveCorrectionLevel in ['gentle', 'balanced', 'strict']
+        && data.dailyReminderEnabled is bool
+        && isBoundedString(data.dailyReminderTime, 5, 5)
+        && data.dailyReminderTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLanguageProfile(data, userId, languageCode) {
+      return data.keys().hasAll([
+          'userId',
+          'languageCode',
+          'variantCode',
+          'currentLevel',
+          'targetLevel',
+          'explanationLanguage',
+          'dailyGoalMinutes',
+          'tutorStyle',
+          'speechPace',
+          'correctionMode',
+          'autoCaptions',
+          'translationHints',
+          'primaryGoalText',
+          'totalMinutes',
+          'streakDays',
+          'sessionsCount',
+          'masteredWordsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'languageCode',
+          'variantCode',
+          'currentLevel',
+          'targetLevel',
+          'explanationLanguage',
+          'dailyGoalMinutes',
+          'tutorStyle',
+          'speechPace',
+          'correctionMode',
+          'autoCaptions',
+          'translationHints',
+          'primaryGoalText',
+          'totalMinutes',
+          'streakDays',
+          'sessionsCount',
+          'masteredWordsCount',
+          'demonstratedCefrLevel',
+          'cefrEvidenceSessions',
+          'cefrEvidenceMinutes',
+          'cefrEvidenceWords',
+          'speakingEstimatePct',
+          'grammarEstimatePct',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isValidLangCode(data.languageCode)
+        && isBoundedString(data.variantCode, 2, 16)
+        && data.variantCode.matches('^[a-z]{2}(-[A-Z]{2})?$')
+        && isValidLevel(data.currentLevel)
+        && isValidLevel(data.targetLevel)
+        && isValidUiLang(data.explanationLanguage)
+        && isBoundedInt(data.dailyGoalMinutes, 5, 180)
+        && data.tutorStyle in ['supportive', 'conversational', 'structured']
+        && data.speechPace in ['slow', 'natural', 'brisk']
+        && data.correctionMode in ['immersion', 'balanced', 'intensive', 'during_pause', 'after_turn', 'end_of_session']
+        && data.autoCaptions is bool
+        && data.translationHints is bool
+        && isBoundedString(data.primaryGoalText, 0, 280)
+        && isBoundedInt(data.totalMinutes, 0, 1000000)
+        && isBoundedInt(data.streakDays, 0, 10000)
+        && isBoundedInt(data.sessionsCount, 0, 1000000)
+        && isBoundedInt(data.masteredWordsCount, 0, 1000000)
+        && (!('demonstratedCefrLevel' in data) || isValidLevel(data.demonstratedCefrLevel))
+        && (!('cefrEvidenceSessions' in data) || isBoundedInt(data.cefrEvidenceSessions, 0, 100000))
+        && (!('cefrEvidenceMinutes' in data) || isBoundedInt(data.cefrEvidenceMinutes, 0, 1000000))
+        && (!('cefrEvidenceWords' in data) || isBoundedInt(data.cefrEvidenceWords, 0, 10000000))
+        && (!('speakingEstimatePct' in data) || isBoundedInt(data.speakingEstimatePct, 0, 100))
+        && (!('grammarEstimatePct' in data) || isBoundedInt(data.grammarEstimatePct, 0, 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearningGoal(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'title', 'category', 'status', 'progressPct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'title', 'category', 'status', 'progressPct', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.title, 1, 140)
+        && data.category in ['speaking', 'listening', 'travel', 'work', 'exam', 'daily']
+        && data.status in ['active', 'completed']
+        && isBoundedInt(data.progressPct, 0, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPracticeSession(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'topic', 'levelAtStart', 'mode', 'durationSeconds', 'summary', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'topic', 'levelAtStart', 'mode', 'activityMode', 'durationSeconds', 'summary', 'analysisJson', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.topic, 1, 160)
+        && isValidLevel(data.levelAtStart)
+        && data.mode in ['gemini_live_voice', 'guided_dialogue', 'review_drill']
+        && (!('activityMode' in data) || data.activityMode in ['free_conversation', 'debate', 'storytelling', 'simulation'])
+        && isBoundedInt(data.durationSeconds, 0, 86400)
+        && isBoundedString(data.summary, 0, 2400)
+        && (!('analysisJson' in data) || isBoundedString(data.analysisJson, 0, 12000))
+        && data.status in ['planned', 'active', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVocabularyItem(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'term', 'translation', 'pronunciationGuide', 'exampleSentence', 'level', 'mastery', 'reviewCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'term', 'translation', 'pronunciationGuide', 'exampleSentence', 'level', 'mastery', 'vocabType', 'reviewCount', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.term, 1, 120)
+        && isBoundedString(data.translation, 1, 200)
+        && isBoundedString(data.pronunciationGuide, 0, 120)
+        && isBoundedString(data.exampleSentence, 0, 320)
+        && isValidLevel(data.level)
+        && data.mastery in ['new', 'learning', 'mastered']
+        && (!('vocabType' in data) || data.vocabType in ['passive', 'active'])
+        && isBoundedInt(data.reviewCount, 0, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMistakeRecord(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'originalText', 'correctedText', 'explanation', 'category', 'resolved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'originalText', 'correctedText', 'explanation', 'category', 'resolved', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.originalText, 1, 320)
+        && isBoundedString(data.correctedText, 1, 320)
+        && isBoundedString(data.explanation, 0, 600)
+        && data.category in ['grammar', 'vocabulary', 'pronunciation', 'word_order', 'naturalness']
+        && data.resolved is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSkillRecord(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'title', 'description', 'level', 'confidencePct', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'title', 'description', 'level', 'confidencePct', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.title, 1, 140)
+        && isBoundedString(data.description, 0, 400)
+        && isValidLevel(data.level)
+        && isBoundedInt(data.confidencePct, 0, 100)
+        && data.status in ['queued', 'practicing', 'solid']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearningTask(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'title', 'skillArea', 'estimatedMinutes', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'title', 'skillArea', 'estimatedMinutes', 'completed', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.title, 1, 160)
+        && data.skillArea in ['speaking', 'vocabulary', 'grammar', 'pronunciation', 'review']
+        && isBoundedInt(data.estimatedMinutes, 1, 180)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewItem(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'prompt', 'answer', 'itemType', 'dueLabel', 'intervalDays', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'prompt', 'answer', 'itemType', 'dueLabel', 'intervalDays', 'easeFactorX100', 'repetitions', 'nextDueDateKey', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.prompt, 1, 240)
+        && isBoundedString(data.answer, 1, 240)
+        && data.itemType in ['vocabulary', 'grammar', 'mistake', 'pronunciation', 'naturalness']
+        && isBoundedString(data.dueLabel, 0, 40)
+        && isBoundedInt(data.intervalDays, 0, 3650)
+        && (!('easeFactorX100' in data) || isBoundedInt(data.easeFactorX100, 130, 350))
+        && (!('repetitions' in data) || isBoundedInt(data.repetitions, 0, 1000))
+        && (!('nextDueDateKey' in data) || (isBoundedString(data.nextDueDateKey, 10, 10) && data.nextDueDateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && data.status in ['due', 'scheduled', 'reviewed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearningMemory(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'note', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'note', 'category', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.note, 1, 400)
+        && data.category in ['interest', 'preference', 'strength', 'focus_area']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressStat(data, userId, languageCode) {
+      return data.keys().hasAll(['userId', 'languageCode', 'dateKey', 'minutesPracticed', 'wordsReviewed', 'sessionsCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'languageCode', 'dateKey', 'minutesPracticed', 'wordsReviewed', 'sessionsCompleted', 'speakingSeconds', 'activeWordsCount', 'errorsLogged', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.languageCode == languageCode
+        && isBoundedString(data.dateKey, 10, 10)
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isBoundedInt(data.minutesPracticed, 0, 1440)
+        && isBoundedInt(data.wordsReviewed, 0, 10000)
+        && isBoundedInt(data.sessionsCompleted, 0, 1000)
+        && (!('speakingSeconds' in data) || isBoundedInt(data.speakingSeconds, 0, 86400))
+        && (!('activeWordsCount' in data) || isBoundedInt(data.activeWordsCount, 0, 100000))
+        && (!('errorsLogged' in data) || isBoundedInt(data.errorsLogged, 0, 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // User Profile (Owner-Only PII & Account Settings)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'interfaceLanguage',
+            'defaultExplanationLanguage',
+            'activeLanguageCode',
+            'themePreference',
+            'storeAudioRecordings',
+            'saveTranscripts',
+            'adaptiveCorrectionLevel',
+            'dailyReminderEnabled',
+            'dailyReminderTime',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // ----------------------------------------------------------------
+      // Independent Language Profiles (en, ro, future languages)
+      // ----------------------------------------------------------------
+      match /languageProfiles/{languageCode} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidLangCode(languageCode)
+          && isValidLanguageProfile(incoming(), userId, languageCode)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidLangCode(languageCode)
+          && isValidLanguageProfile(incoming(), userId, languageCode)
+          && incoming().userId == existing().userId
+          && incoming().languageCode == existing().languageCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update learning preferences
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'variantCode',
+              'currentLevel',
+              'targetLevel',
+              'explanationLanguage',
+              'dailyGoalMinutes',
+              'tutorStyle',
+              'speechPace',
+              'correctionMode',
+              'autoCaptions',
+              'translationHints',
+              'primaryGoalText',
+              'updatedAt'
+            ])
+            // Action: Update progress counters and adaptive evidence estimates
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalMinutes',
+              'streakDays',
+              'sessionsCount',
+              'masteredWordsCount',
+              'demonstratedCefrLevel',
+              'cefrEvidenceSessions',
+              'cefrEvidenceMinutes',
+              'cefrEvidenceWords',
+              'speakingEstimatePct',
+              'grammarEstimatePct',
+              'updatedAt'
+            ])
+            // Action: Reset this language profile to clean initial state
+            || (
+              incoming().currentLevel == 'A0'
+              && incoming().totalMinutes == 0
+              && incoming().streakDays == 0
+              && incoming().sessionsCount == 0
+              && incoming().masteredWordsCount == 0
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'variantCode',
+                'currentLevel',
+                'targetLevel',
+                'explanationLanguage',
+                'dailyGoalMinutes',
+                'tutorStyle',
+                'speechPace',
+                'correctionMode',
+                'autoCaptions',
+                'translationHints',
+                'primaryGoalText',
+                'totalMinutes',
+                'streakDays',
+                'sessionsCount',
+                'masteredWordsCount',
+                'demonstratedCefrLevel',
+                'cefrEvidenceSessions',
+                'cefrEvidenceMinutes',
+                'cefrEvidenceWords',
+                'speakingEstimatePct',
+                'grammarEstimatePct',
+                'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode);
+
+        // Goals
+        match /goals/{goalId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(goalId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(goalId)
+            && isValidLearningGoal(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(goalId)
+            && isValidLearningGoal(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'status', 'progressPct', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(goalId);
+        }
+
+        // Sessions
+        match /sessions/{sessionId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(sessionId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(sessionId)
+            && isValidPracticeSession(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(sessionId)
+            && isValidPracticeSession(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (
+                existing().status != 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['durationSeconds', 'summary', 'analysisJson', 'activityMode', 'status', 'updatedAt'])
+              )
+              || (
+                !('analysisJson' in existing())
+                && 'analysisJson' in incoming()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'analysisJson', 'updatedAt'])
+              )
+            );
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(sessionId);
+        }
+
+        // Vocabulary
+        match /vocabulary/{wordId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(wordId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(wordId)
+            && isValidVocabularyItem(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(wordId)
+            && isValidVocabularyItem(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'term',
+              'translation',
+              'pronunciationGuide',
+              'exampleSentence',
+              'level',
+              'mastery',
+              'vocabType',
+              'reviewCount',
+              'updatedAt'
+            ]);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(wordId);
+        }
+
+        // Mistakes & Corrections
+        match /mistakes/{mistakeId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(mistakeId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(mistakeId)
+            && isValidMistakeRecord(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(mistakeId)
+            && isValidMistakeRecord(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'explanation', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(mistakeId);
+        }
+
+        // Grammar Skills
+        match /grammarSkills/{skillId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(skillId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(skillId)
+            && isValidSkillRecord(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(skillId)
+            && isValidSkillRecord(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'level', 'confidencePct', 'status', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(skillId);
+        }
+
+        // Pronunciation Skills
+        match /pronunciationSkills/{skillId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(skillId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(skillId)
+            && isValidSkillRecord(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(skillId)
+            && isValidSkillRecord(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'level', 'confidencePct', 'status', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(skillId);
+        }
+
+        // Learning Tasks
+        match /tasks/{taskId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(taskId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(taskId)
+            && isValidLearningTask(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(taskId)
+            && isValidLearningTask(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'skillArea', 'estimatedMinutes', 'completed', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(taskId);
+        }
+
+        // Review Schedule
+        match /reviewItems/{itemId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(itemId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(itemId)
+            && isValidReviewItem(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(itemId)
+            && isValidReviewItem(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['prompt', 'answer', 'dueLabel', 'intervalDays', 'easeFactorX100', 'repetitions', 'nextDueDateKey', 'status', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(itemId);
+        }
+
+        // Learning Memory
+        match /memory/{memoryId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(memoryId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(memoryId)
+            && isValidLearningMemory(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(memoryId)
+            && isValidLearningMemory(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'category', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(memoryId);
+        }
+
+        // Progress Statistics
+        match /stats/{statId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(statId);
+          allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(statId)
+            && isValidProgressStat(incoming(), userId, languageCode)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasLanguageProfile(userId, languageCode);
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidLangCode(languageCode)
+            && isValidId(statId)
+            && isValidProgressStat(incoming(), userId, languageCode)
+            && incoming().userId == existing().userId
+            && incoming().languageCode == existing().languageCode
+            && incoming().dateKey == existing().dateKey
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['minutesPracticed', 'wordsReviewed', 'sessionsCompleted', 'speakingSeconds', 'activeWordsCount', 'errorsLogged', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(userId) && isValidLangCode(languageCode) && isValidId(statId);
+        }
+      }
+    }
+  }
+}

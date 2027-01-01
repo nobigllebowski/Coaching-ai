@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account preferences, UI language, and privacy controls. Strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "interfaceLanguage": { "type": "string", "enum": ["ru", "en", "ro"] },
+        "defaultExplanationLanguage": { "type": "string", "enum": ["ru", "en", "ro"] },
+        "activeLanguageCode": { "type": "string", "minLength": 2, "maxLength": 10, "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "themePreference": { "type": "string", "enum": ["light", "dark", "system"] },
+        "storeAudioRecordings": { "type": "boolean" },
+        "saveTranscripts": { "type": "boolean" },
+        "adaptiveCorrectionLevel": { "type": "string", "enum": ["gentle", "balanced", "strict"] },
+        "dailyReminderEnabled": { "type": "boolean" },
+        "dailyReminderTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "interfaceLanguage",
+        "defaultExplanationLanguage",
+        "activeLanguageCode",
+        "themePreference",
+        "storeAudioRecordings",
+        "saveTranscripts",
+        "adaptiveCorrectionLevel",
+        "dailyReminderEnabled",
+        "dailyReminderTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LanguageProfile": {
+      "title": "LanguageProfile",
+      "description": "Independent learning profile per target language (e.g. en, ro, future languages).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10, "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "variantCode": { "type": "string", "minLength": 2, "maxLength": 16, "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "currentLevel": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] },
+        "targetLevel": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] },
+        "explanationLanguage": { "type": "string", "enum": ["ru", "en", "ro"] },
+        "dailyGoalMinutes": { "type": "integer" },
+        "tutorStyle": { "type": "string", "enum": ["supportive", "conversational", "structured"] },
+        "speechPace": { "type": "string", "enum": ["slow", "natural", "brisk"] },
+        "correctionMode": { "type": "string", "enum": ["during_pause", "after_turn", "end_of_session"] },
+        "autoCaptions": { "type": "boolean" },
+        "translationHints": { "type": "boolean" },
+        "primaryGoalText": { "type": "string", "maxLength": 280 },
+        "totalMinutes": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "sessionsCount": { "type": "integer" },
+        "masteredWordsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "languageCode",
+        "variantCode",
+        "currentLevel",
+        "targetLevel",
+        "explanationLanguage",
+        "dailyGoalMinutes",
+        "tutorStyle",
+        "speechPace",
+        "correctionMode",
+        "autoCaptions",
+        "translationHints",
+        "primaryGoalText",
+        "totalMinutes",
+        "streakDays",
+        "sessionsCount",
+        "masteredWordsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningGoal": {
+      "title": "LearningGoal",
+      "description": "Specific learning objective inside a single language profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["speaking", "listening", "travel", "work", "exam", "daily"] },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "progressPct": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "title", "category", "status", "progressPct", "createdAt", "updatedAt"]
+    },
+    "PracticeSession": {
+      "title": "PracticeSession",
+      "description": "Completed or prepared voice/text practice session record without raw audio blobs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "levelAtStart": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] },
+        "mode": { "type": "string", "enum": ["gemini_live_voice", "guided_dialogue", "review_drill"] },
+        "durationSeconds": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["planned", "active", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "topic", "levelAtStart", "mode", "durationSeconds", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "VocabularyItem": {
+      "title": "VocabularyItem",
+      "description": "Saved word or phrase with spaced-repetition mastery status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "term": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "translation": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pronunciationGuide": { "type": "string", "maxLength": 120 },
+        "exampleSentence": { "type": "string", "maxLength": 320 },
+        "level": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] },
+        "mastery": { "type": "string", "enum": ["new", "learning", "mastered"] },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "term", "translation", "pronunciationGuide", "exampleSentence", "level", "mastery", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Tracked learner mistake and native-speaker correction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "originalText": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "correctedText": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "explanation": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["grammar", "vocabulary", "pronunciation", "word_order"] },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "originalText", "correctedText", "explanation", "category", "resolved", "createdAt", "updatedAt"]
+    },
+    "SkillRecord": {
+      "title": "SkillRecord",
+      "description": "Grammar or pronunciation skill tracking mastery per language.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 400 },
+        "level": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] },
+        "confidencePct": { "type": "integer" },
+        "status": { "type": "string", "enum": ["queued", "practicing", "solid"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "title", "description", "level", "confidencePct", "status", "createdAt", "updatedAt"]
+    },
+    "LearningTask": {
+      "title": "LearningTask",
+      "description": "Actionable practice task for the learner's active language.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "skillArea": { "type": "string", "enum": ["speaking", "vocabulary", "grammar", "pronunciation", "review"] },
+        "estimatedMinutes": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "title", "skillArea", "estimatedMinutes", "completed", "createdAt", "updatedAt"]
+    },
+    "ReviewItem": {
+      "title": "ReviewItem",
+      "description": "Spaced-repetition review schedule item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "itemType": { "type": "string", "enum": ["vocabulary", "grammar", "mistake", "pronunciation"] },
+        "dueLabel": { "type": "string", "maxLength": 40 },
+        "intervalDays": { "type": "integer" },
+        "status": { "type": "string", "enum": ["due", "scheduled", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "prompt", "answer", "itemType", "dueLabel", "intervalDays", "status", "createdAt", "updatedAt"]
+    },
+    "LearningMemory": {
+      "title": "LearningMemory",
+      "description": "Persistent tutoring memory notes per language (interests, context, recurring habits).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "note": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["interest", "preference", "strength", "focus_area"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "note", "category", "createdAt", "updatedAt"]
+    },
+    "ProgressStat": {
+      "title": "ProgressStat",
+      "description": "Daily or weekly aggregated learning statistics for a single language.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "languageCode": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "minutesPracticed": { "type": "integer" },
+        "wordsReviewed": { "type": "integer" },
+        "sessionsCompleted": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "dateKey", "minutesPracticed", "wordsReviewed", "sessionsCompleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and privacy preferences."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}": {
+      "schema": { "$ref": "#/entities/LanguageProfile" },
+      "description": "Independent learning profile per target language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/LearningGoal" },
+      "description": "User learning goals isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PracticeSession" },
+      "description": "Session metadata and summaries isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/vocabulary/{wordId}": {
+      "schema": { "$ref": "#/entities/VocabularyItem" },
+      "description": "Vocabulary notebook isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/mistakes/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeRecord" },
+      "description": "Corrections and mistakes isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/grammarSkills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillRecord" },
+      "description": "Grammar skills isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/pronunciationSkills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillRecord" },
+      "description": "Pronunciation skills isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/LearningTask" },
+      "description": "Learning tasks isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/reviewItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ReviewItem" },
+      "description": "Spaced-repetition review schedule isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/memory/{memoryId}": {
+      "schema": { "$ref": "#/entities/LearningMemory" },
+      "description": "Tutor learning memory isolated by language."
+    },
+    "/users/{userId}/languageProfiles/{languageCode}/stats/{statId}": {
+      "schema": { "$ref": "#/entities/ProgressStat" },
+      "description": "Progress statistics isolated by language."
+    }
+  }
+}
